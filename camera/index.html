@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign to text camera</title>
+<meta name="claude:search" content="A sign language camera that tracks both hands and the face, draws them as detailed CGI meshes covered in dots, and turns ASL signs, fingerspelled letters and signs you teach it into text. Runs in the browser. Lilac page with a dark motion-capture stage and a coral 3D hand. Also: sign language translator, hand tracking, fingerspelling recognizer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e6defb,#1b1424);--ink:light-dark(#28121e,#f6f0ff);--soft:light-dark(#5b4a66,#c3b6d6);--card:light-dark(#fff,#2b2139);--line:light-dark(#bcaede,#4a3b61);--coral:#ff6f51;--dark:#28121e;--sun:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;margin:0;font-weight:800;text-wrap:balance}h1{font-size:clamp(26px,4vw,34px)}h2{font-size:clamp(24px,3.4vw,32px)}p{margin:0;max-width:66ch}
+.band{padding:28px max(16px,4vw)}.in{max-width:1240px;margin:auto}
+a.file{text-decoration:none}button,.file{font:600 16px/1.2 Archivo,Arial,sans-serif;min-height:44px;padding:10px 16px;border:0;border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.5;cursor:default}button.go{background:var(--coral);color:var(--dark)}
+:is(button,input,textarea):focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+input[type=text],textarea{font:16px/1.4 Archivo,Arial,sans-serif;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:10px 12px;min-height:44px;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding:16px max(16px,4vw)}header .in{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+#stage{position:relative;aspect-ratio:4/3;max-height:68vh;width:100%;background:#241a33;border-radius:14px;overflow:hidden;color:#fff}
+#stage>video,#stage>canvas{position:absolute;inset:0;width:100%;height:100%}#stage>video{object-fit:cover;transform:scaleX(-1)}#over{pointer-events:none}
+#tag{position:absolute;left:12px;top:12px;background:#1b1424;padding:5px 10px;border-radius:8px;font-weight:600;font-size:14px}
+#say{position:absolute;inset:auto 12px 12px;background:#1b1424;padding:10px 14px;border-radius:10px;max-width:none}
+#count{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-weight:800;font-size:clamp(28px,7vw,72px);line-height:1;color:var(--sun);text-shadow:0 0 14px #1b1424,0 0 4px #1b1424}
+.now{background:var(--coral);color:var(--dark);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+#big{font-weight:800;font-size:clamp(34px,11vw,120px);line-height:1;min-height:1em;overflow-wrap:anywhere}#big.w{font-size:36px;min-height:120px;display:flex;align-items:center}
+.bar{height:12px;border-radius:6px;background:#c94a30;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--sun)}
+.alt{display:grid;gap:6px;font-weight:600}.alt div{display:grid;grid-template-columns:1.6em 1fr 3em;gap:8px;align-items:center}.alt .bar{height:8px}
+.alt span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#look{margin-top:auto;font-size:15px}
+.seg{display:flex;background:var(--card);border-radius:10px;padding:4px}.seg button{min-height:44px;padding:6px 14px;background:none}.seg button[aria-pressed=true]{background:var(--dark);color:#fff}
+:is(.view,.lets) button[aria-pressed=true]{background:var(--sun);color:var(--dark)}.view button{padding:10px 13px}
+.out{margin-top:16px;display:grid;gap:10px}#text{font-size:26px;font-weight:600;min-height:96px;resize:vertical}
+@media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}#stage{max-height:none}.now{display:grid;grid-template-columns:120px 1fr;align-items:center}#big{font-size:84px}#big.w{font-size:24px;min-height:84px}#look{grid-column:1/-1}.now .bar.hold{grid-column:1/-1;grid-row:2}}
+</style>
+<header><div class="in"><h1>Sign to text camera</h1><div class="row"><a class="file" href="../">Conversation</a><button class="go" id="start">Start camera</button><label class="file" for="file">Use a video<input type="file" id="file" accept="video/*" style="position:absolute;opacity:0;width:1px;height:1px"></label></div></div></header>
+<main class="band" style="padding-top:0"><div class="in">
+<div class="work"><div>
+<div id="stage"><video id="cam" playsinline muted></video><canvas id="gl"></canvas><canvas id="over"></canvas><span id="tag">Demo hand</span><div id="count" aria-live="assertive"></div><p id="say" role="status" hidden></p></div>
+<div class="row" style="margin-top:12px;justify-content:space-between"><div class="seg" role="group" aria-label="What to read"><button id="mBoth" aria-pressed="true">Signs + letters</button><button id="mWord" aria-pressed="false">Signs</button><button id="mSpell" aria-pressed="false">Letters</button></div>
+<div class="row view" role="group" aria-label="What to show"><button data-o="surface">CGI</button><button data-o="points">Points</button><button data-o="numbers">Numbers</button><button data-o="face">Face</button><button data-o="picture">Camera picture</button></div></div>
+</div>
+<aside class="now" aria-label="Reading now"><div id="big">–</div><div class="bar hold"><i id="hold"></i></div><div class="alt" id="alt"></div><p id="look">Sign a word, or hold a letter still beside your face until the bar fills. Drop your hand to add a space.</p></aside></div>
+<div class="out"><textarea id="text" aria-label="Your text" placeholder="Your signs appear here as text"></textarea>
+<div class="row"><button id="space">Space</button><button id="back">Delete last</button><button id="clear">Clear</button><button id="copy">Copy</button><button id="speak">Speak</button><button class="go" id="use">Use in conversation</button></div></div>
+</div></main>
+
+<style>.lets{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:18px}.lets button{flex-direction:column;padding:8px 6px;font-size:20px;font-weight:800}.lets svg{width:100%;height:84px}@media(min-width:1100px){.lets{grid-template-columns:repeat(12,1fr)}}
+#words{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 24px;margin-top:18px}#words p{border-top:2px solid var(--ink);padding-top:8px}#words b{display:block;font-size:20px}</style>
+<section class="band" style="background:light-dark(#fff,#241a33)"><div class="in">
+<div id="pWord" style="margin-bottom:36px"><h2>ASL signs it knows</h2><p style="margin-top:8px">Keep your face in view. Several of these depend on where your hand is relative to it.</p><div id="words"></div></div>
+<div id="pSpell"><h2>Tap a letter to see its handshape</h2><p style="margin-top:8px">J and Z are drawn in the air: hook your little finger down for J, trace a Z with your index finger.</p><div class="lets" id="lets"></div></div>
+</div></section>
+
+<style>.teach{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 48px;align-items:start}.teach form{display:grid;gap:10px;margin-top:16px}#mine{display:grid;gap:8px}#mine div{display:flex;gap:8px;align-items:center;background:#ffe9e3;color:var(--dark);border-radius:10px;padding:8px 8px 8px 14px}#mine b{flex:1;overflow-wrap:anywhere}#mine button{background:#fff;color:var(--dark)}.teach input{background:#fff;color:var(--dark);border-color:var(--dark)}.teach button.rec{background:var(--dark);color:#fff}</style>
+<section class="band" style="background:var(--coral);color:var(--dark)"><div class="in teach"><div><h2>Teach it your own signs</h2><p style="margin-top:8px">Name a sign, then perform it three times on the count. One or two hands, still or moving. This is how you add more ASL signs beyond the ten built in.</p>
+<form id="teach"><label for="name"><b>What it should write</b></label><input type="text" id="name" maxlength="60" placeholder="Good morning" autocomplete="off"><button class="rec" id="rec">Record 3 examples</button></form></div>
+<div><div id="mine"></div><p id="none">No signs taught yet. Ones you record are kept in this browser only.</p></div></div></section>
+
+<section class="band"><div class="in" style="display:grid;gap:10px"><h2>What it can and cannot do</h2>
+<p>It reads handshapes and simple movements. It does not translate full ASL sentences, which also use grammar, space and expression. M, N, S, T and D are the letters it confuses most.</p>
+<p>Video is processed on your device. This page does not upload or save it.</p>
+<p style="font-size:14px;color:var(--soft)">Tracking: Google MediaPipe Hands and Face Mesh. Letter model trained for this page on MIT-licensed hand-point data shared on GitHub by Hamdan772, Muhib-Mehdi, Razorbillworks, danielvillar1016-debug, Revanth-Somaskandan and Brajcoder.</p></div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="recognise.js"></script><script src="stage.js"></script><script src="app.js"></script>
+</body></html>
