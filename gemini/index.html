@@ -15,8 +15,9 @@ button.go{background:var(--coral);color:var(--dark)}button:disabled{opacity:.5;c
 :is(button,textarea,a,input,select):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .warn{background:var(--sun);color:var(--dark);border-radius:12px;padding:12px 14px}
+#file{position:absolute;opacity:0;width:1px;height:1px}.btn:focus-within{outline:3px solid var(--ink);outline-offset:2px}
 #stage{position:relative;aspect-ratio:4/3;background:#241a33;border-radius:14px;overflow:hidden}
-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#live{transform:scaleX(-1)}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#play{object-fit:contain}#live{transform:scaleX(-1)}
 #tag{position:absolute;left:12px;top:12px;background:#1b1424;color:#fff;padding:5px 10px;border-radius:8px;font-weight:600;font-variant-numeric:tabular-nums}#tag.rec{background:#c0241a}
 input[type=password],textarea,select{width:100%;font:17px/1.4 Archivo,Arial,sans-serif;border:0;border-radius:10px;background:var(--card);color:var(--ink);padding:12px 14px;min-height:48px}
 .out{background:var(--coral);color:var(--dark)}.out textarea{background:#fff;color:var(--dark);font-weight:600;font-size:26px;min-height:120px}.out button{background:#fff;color:var(--dark)}.out button.go{background:var(--dark);color:#fff}
@@ -29,16 +30,16 @@ input[type=password],textarea,select{width:100%;font:17px/1.4 Archivo,Arial,sans
 <h2>1. Paste your Gemini key</h2>
 <label for="key">It stays in this tab, goes only to Google, and is forgotten when you close the tab. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a key</a></label>
 <input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gemini API key"><div class="row"><button id="check">Check key</button><button id="forget">Forget key</button></div><p id="kmsg" class="m" role="status"></p>
-<h2>2. Record and send</h2>
+<h2>2. Record or choose a video</h2>
 <label for="model"><b>Gemini model</b></label><select id="model"><option value="gemini-4-hydrogen">Gemini 4 Hydrogen (free)</option><option value="gemini-3.8-flash">Gemini 3.8 Flash (free)</option><option value="gemini-4-neon">Gemini 4 Neon (paid)</option></select>
 <p id="priv" class="note"></p>
 <div id="stage"><video id="live" playsinline muted></video><video id="play" playsinline muted loop controls hidden></video><span id="tag">Camera off</span></div>
-<div class="row"><button class="go" id="cam">Start camera</button><button id="rec" disabled>Record</button><button id="send" class="go">Send to Gemini</button></div>
-<p id="msg" role="status">Tap Start camera, then Record, and sign one sentence of up to 15 seconds.</p></div>
+<div class="row"><button class="go" id="cam">Start camera</button><button id="rec" disabled>Record</button><label class="btn" for="file">Choose a video<input type="file" id="file" accept="video/*"></label><button id="send" class="go">Send to Gemini</button></div>
+<p id="msg" role="status">Record one sentence of up to 15 seconds, or choose a video of up to 60 seconds.</p></div>
 <section class="out"><div class="in stack"><h2>Gemini's guess</h2><textarea id="text" aria-label="Gemini's guess in English" placeholder="The English appears here. Fix anything that is wrong."></textarea><div class="row"><button class="go" id="use">Use in conversation</button><button id="speak">Speak</button></div></div></section>
 <section><div class="in stack" style="padding-block:26px"><h2>Cost and privacy</h2>
 <p>The two free models need no payment card. Gemini 4 Neon needs billing turned on, and Google charges your account for each clip.</p>
-<p>Your video, including your face, goes to Google when you press Send, and not before. No sound is recorded. Record other people only if they agree. Google requires API users to be 18 or older. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener">Google's API terms</a></p></div></section>
+<p>Your video, including your face, goes to Google when you press Send, and not before. Clips recorded here have no sound. An uploaded video may include its sound. Only send videos you have permission to share. Record other people only if they agree. Google requires API users to be 18 or older. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener">Google's API terms</a></p></div></section>
 </main><script>
 {
 const $ = i => document.getElementById(i), URL_ = 'https://generativelanguage.googleapis.com/v1beta/interactions', MAX = 15;
@@ -85,6 +86,32 @@ $('rec').onclick = () => {
   mr.start(); $('rec').textContent = 'Stop recording';
   const tick = () => { const s = (Date.now() - t0) / 1000; tag('Recording ' + Math.max(0, Math.ceil(MAX - s)) + 's', true); if (s >= MAX && mr.state === 'recording') mr.stop(); }; tick(); timer = setInterval(tick, 200);
 };
+// Uploaded videos: Google takes about 20 MB per request, and sending as text adds a third, so big files are replayed smaller.
+const LIMIT = 14e6, LONG = 60;
+const load = (v, src) => new Promise((ok, no) => { const t = setTimeout(() => no(Error('slow')), 15000), end = f => () => { clearTimeout(t); v.onloadeddata = v.onerror = null; f(); }; v.onloadeddata = end(ok); v.onerror = end(() => no(Error('This browser cannot open that video. Try an MP4 file.'))); v.src = src; v.load(); });
+async function shrink(v) {
+  const c = document.createElement('canvas'), k = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight)); c.width = Math.round(v.videoWidth * k / 2) * 2; c.height = Math.round(v.videoHeight * k / 2) * 2;
+  const x = c.getContext('2d'), type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!type || !c.captureStream) throw Error('This video is too big, and this browser cannot shrink it. Choose one under 14 MB.');
+  const m = new MediaRecorder(c.captureStream(24), { mimeType: type, videoBitsPerSecond: 1400000 }), parts = []; m.ondataavailable = e => e.data.size && parts.push(e.data);
+  const done = new Promise((ok, no) => { m.onstop = ok; m.onerror = () => no(Error('Could not shrink that video. Choose one under 14 MB.')); });
+  v.loop = false; v.currentTime = 0; x.drawImage(v, 0, 0, c.width, c.height); m.start(500); await v.play();
+  await new Promise(ok => { const step = () => { x.drawImage(v, 0, 0, c.width, c.height); say('Making the video smaller… ' + Math.min(99, Math.round(v.currentTime / v.duration * 100)) + '%. Keep this page open.'); v.ended ? ok() : setTimeout(step, 40); }; step(); });
+  m.stop(); await done; v.loop = true; return new Blob(parts, { type: type.split(';')[0] });
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || busy) return;
+  clip = null; off(); busy = true; const v = $('play'); for (const i of ['send', 'cam', 'file']) $(i).disabled = true; say('Opening your video…');
+  const show = b => { if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); return load(v, url); };
+  try {
+    live(false); await show(f);
+    if (v.duration > LONG + 1) throw Error('That video is ' + Math.round(v.duration) + ' seconds long. Trim it to 60 seconds or less, then choose it again.');
+    let b = f; if (f.size > LIMIT) { b = await shrink(v); if (b.size > LIMIT) throw Error('That video is still too big. Trim it shorter and try again.'); await show(b); }
+    const t = (b.type || 'video/mp4').split(';')[0]; clip = { blob: b, type: t === 'video/quicktime' ? 'video/mov' : t };
+    v.play().catch(() => {}); tag('Your video'); say('Ready. Check the video, then tap Send to Gemini.');
+  } catch (x) { v.pause(); v.removeAttribute('src'); v.load(); live(true); tag('Camera off'); say(x.message === 'slow' ? 'That video took too long to open. Try an MP4 file.' : x.message); }
+  busy = false; for (const i of ['send', 'cam', 'file']) $(i).disabled = false;
+};
 const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(Error('Could not read the clip')); r.readAsDataURL(b); });
 // Text lives in the model_output steps; output_text is a shortcut some versions return.
 const words = j => j.candidates ? ((j.candidates[0] || {}).content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('') : typeof j.output_text === 'string' ? j.output_text : (j.steps || j.outputs || []).filter(s => !s.type || s.type === 'model_output' || s.type === 'text').flatMap(s => s.content || [s]).filter(c => c.type === 'text' && c.text).map(c => c.text).join('');
@@ -93,10 +120,10 @@ $('send').onclick = async () => {
   if (busy) { ctl.abort(); return; }
   const key = keyOf(); if (!key) { $('key').scrollIntoView({ block: 'center' }); $('key').focus(); kmsg('Paste your Gemini key here first.'); return say('Paste your Gemini key in step 1 first.'); }
   if (mr && mr.state === 'recording') return say('Tap Stop recording first, then Send.');
-  if (!clip) return say(stream ? 'Record a clip first: tap Record, sign, then tap Stop recording.' : 'Record a clip first: tap Start camera, then Record.');
-  busy = true; ctl = new AbortController(); const stopAt = setTimeout(() => ctl.abort(), 120000); $('send').textContent = 'Cancel'; $('rec').disabled = true; say('Sending your clip to Gemini. This can take a while…');
+  if (!clip) return say(stream ? 'Record a clip first: tap Record, sign, then tap Stop recording.' : 'Record a clip or choose a video first.');
+  busy = true; ctl = new AbortController(); const stopAt = setTimeout(() => ctl.abort(), 120000); $('send').textContent = 'Cancel'; $('rec').disabled = $('file').disabled = true; say('Sending your clip to Gemini. This can take a while…');
   try {
-    const data = await b64(clip), post = (u, body) => fetch(u, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+    const data = await b64(clip.blob || clip), post = (u, body) => fetch(u, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
     let r;
     try { r = await post(URL_, { model: model(), store: false, input: [{ type: 'video', data, mime_type: clip.type, processing: { type: 'static', fps: 8 } }, { type: 'text', text: ASK }] }); }
     catch (e) { if (!(e instanceof TypeError)) throw e; r = await post('https://generativelanguage.googleapis.com/v1beta/models/' + model() + ':generateContent', { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: clip.type, data }, videoMetadata: { fps: 8 } }, { text: ASK }] }] }); }   // some browsers cannot reach the first address
@@ -106,7 +133,7 @@ $('send').onclick = async () => {
     if (/^\[unclear\]\.?$/i.test(t)) { $('text').value = ''; say('Gemini could not read that clip. Try again with better light and your upper body in view.'); }
     else { $('text').value = t; say('Done. Check it before you use it.'); $('text').scrollIntoView({ block: 'center' }); }
   } catch (e) { say(e.name === 'AbortError' ? 'Stopped. It was cancelled or took too long.' : e instanceof TypeError ? 'Could not reach Google. Check your connection, or turn off any ad or content blocker for this site.' : e.message); }
-  clearTimeout(stopAt); busy = false; $('send').textContent = 'Send to Gemini'; $('rec').disabled = !stream;
+  clearTimeout(stopAt); busy = false; $('send').textContent = 'Send to Gemini'; $('rec').disabled = !stream; $('file').disabled = false;
 };
 $('use').onclick = () => { const v = $('text').value.trim(); if (!v) return say('There is no text to use yet.'); try { const d = JSON.parse(localStorage.getItem('talk-draft') || '""') || ''; localStorage.setItem('talk-draft', JSON.stringify([d, v].filter(Boolean).join(' '))); } catch {} location.href = '../'; };
 if (!('speechSynthesis' in window)) $('speak').hidden = true;
